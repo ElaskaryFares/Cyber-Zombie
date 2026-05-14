@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber Zombie Runner 3D</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Orbitron', monospace;
+    user-select: none;
+  }
+
+  #gameCanvas { display: block; }
+
+  /* ── HUD ── */
+  #hud {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; display: none;
+  }
+
+  .hud-panel {
+    position: absolute;
+    background: rgba(0,0,0,0.55);
+    border: 1px solid rgba(0,255,255,0.3);
+    backdrop-filter: blur(6px);
+    padding: 10px 18px;
+    border-radius: 4px;
+  }
+
+  #score-panel { top: 18px; left: 18px; }
+  #score-label { font-size: 10px; color: #0ff; letter-spacing: 3px; opacity: .7; }
+  #score-value { font-size: 28px; color: #fff; text-shadow: 0 0 12px #0ff; }
+  #dist-value  { font-size: 13px; color: #a0f; margin-top: 2px; font-family:'Share Tech Mono',monospace; }
+
+  #combo-panel {
+    top: 18px; right: 18px; text-align: right;
+    border-color: rgba(255,0,200,0.4);
+    display: none;
+  }
+  #combo-label { font-size: 10px; color: #f0f; letter-spacing: 3px; opacity:.7; }
+  #combo-value { font-size: 24px; color: #fff; text-shadow: 0 0 12px #f0f; }
+
+  #controls-hint {
+    bottom: 18px; left: 50%; transform: translateX(-50%);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; color: rgba(0,255,255,0.5);
+    letter-spacing: 2px; text-align: center;
+    border-color: rgba(0,255,255,0.15);
+  }
+
+  #health-bar-wrap {
+    bottom: 18px; left: 18px;
+    border-color: rgba(255,50,50,0.4);
+  }
+  #health-label { font-size: 10px; color: #f44; letter-spacing: 3px; opacity:.7; margin-bottom:4px; }
+  #health-bar-bg {
+    width: 150px; height: 8px;
+    background: rgba(255,0,0,0.15);
+    border: 1px solid rgba(255,0,0,0.3);
+    border-radius: 2px;
+  }
+  #health-bar {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg,#f00,#f44);
+    box-shadow: 0 0 8px #f00;
+    border-radius: 2px;
+    transition: width .2s;
+  }
+
+  /* kill feed */
+  #kill-feed {
+    position: fixed; right: 18px; top: 110px;
+    pointer-events: none;
+    display: flex; flex-direction: column; gap: 4px;
+    font-family:'Share Tech Mono',monospace;
+    font-size: 12px;
+  }
+  .kill-msg {
+    color: #0f0; text-shadow: 0 0 6px #0f0;
+    opacity: 1; transition: opacity .5s;
+    text-align: right;
+  }
+
+  /* ── SCREENS ── */
+  .screen {
+    position: fixed; top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.85);
+    backdrop-filter: blur(4px);
+  }
+
+  .screen.hidden { display: none !important; }
+
+  /* scanline overlay */
+  .screen::before {
+    content:'';
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,255,255,0.02) 2px,
+      rgba(0,255,255,0.02) 4px
+    );
+    pointer-events: none;
+  }
+
+  .game-title {
+    font-size: clamp(28px,5vw,64px);
+    font-weight: 900;
+    letter-spacing: 4px;
+    line-height: 1.1;
+    text-align: center;
+    color: #fff;
+    text-shadow:
+      0 0 20px #0ff,
+      0 0 60px #0ff,
+      0 0 100px rgba(0,255,255,0.4);
+    animation: titlePulse 2s ease-in-out infinite;
+    margin-bottom: 8px;
+  }
+  .title-sub {
+    font-size: 12px; letter-spacing: 8px; color: #a0f;
+    text-shadow: 0 0 10px #a0f;
+    margin-bottom: 48px;
+    font-family:'Share Tech Mono',monospace;
+  }
+
+  @keyframes titlePulse {
+    0%,100%{ text-shadow:0 0 20px #0ff,0 0 60px #0ff,0 0 100px rgba(0,255,255,.4); }
+    50%    { text-shadow:0 0 30px #0ff,0 0 80px #0ff,0 0 140px rgba(0,255,255,.7); }
+  }
+
+  .neon-btn {
+    font-family:'Orbitron',monospace;
+    font-size: 14px; font-weight: 700;
+    letter-spacing: 4px;
+    padding: 14px 40px;
+    background: transparent;
+    border: 2px solid #0ff;
+    color: #0ff;
+    cursor: pointer;
+    text-transform: uppercase;
+    position: relative;
+    overflow: hidden;
+    transition: all .2s;
+    margin: 8px;
+    border-radius: 2px;
+  }
+  .neon-btn::before {
+    content:'';
+    position:absolute; inset:0;
+    background: rgba(0,255,255,0.08);
+    transform: scaleX(0); transform-origin: left;
+    transition: transform .2s;
+  }
+  .neon-btn:hover { box-shadow: 0 0 20px #0ff, 0 0 40px rgba(0,255,255,.4); color:#fff; }
+  .neon-btn:hover::before { transform: scaleX(1); }
+  .neon-btn:active { transform: scale(.97); }
+  .neon-btn.danger { border-color:#f44; color:#f44; }
+  .neon-btn.danger:hover { box-shadow:0 0 20px #f44,0 0 40px rgba(255,68,68,.4); color:#fff; }
+
+  .instructions {
+    margin: 16px 0 32px;
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 8px 32px;
+    font-family:'Share Tech Mono',monospace;
+    font-size: 12px; color: rgba(255,255,255,0.6);
+    text-align: left;
+    max-width: 340px;
+  }
+  .instructions span { color: #0ff; }
+
+  /* game over */
+  .score-display {
+    text-align: center; margin: 20px 0;
+    font-family:'Share Tech Mono',monospace;
+  }
+  .score-display .big { font-size: 48px; color: #fff; text-shadow:0 0 20px #0ff; }
+  .score-display .label { font-size: 11px; color: #0ff; letter-spacing: 4px; }
+  .score-display .best { font-size: 14px; color: #a0f; margin-top: 8px; text-shadow:0 0 8px #a0f; }
+
+  /* damage vignette */
+  #damage-flash {
+    position: fixed; inset:0;
+    pointer-events:none;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(255,0,0,0.6) 100%);
+    opacity: 0;
+    transition: opacity .1s;
+  }
+
+  /* crosshair */
+  #crosshair {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    pointer-events:none; display:none;
+  }
+  #crosshair::before,#crosshair::after {
+    content:''; position:absolute; background:#0ff;
+    box-shadow: 0 0 4px #0ff;
+  }
+  #crosshair::before { width:16px; height:2px; top:50%; left:50%; transform:translate(-50%,-50%); }
+  #crosshair::after  { width:2px; height:16px; top:50%; left:50%; transform:translate(-50%,-50%); }
+
+  /* level up flash */
+  #level-flash {
+    position:fixed; top:30%; left:50%; transform:translateX(-50%);
+    font-size:28px; font-weight:900; letter-spacing:6px;
+    color:#ff0; text-shadow:0 0 20px #ff0;
+    pointer-events:none; opacity:0;
+    transition:opacity .3s;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-panel" id="score-panel">
+    <div id="score-label">SCORE</div>
+    <div id="score-value">0</div>
+    <div id="dist-value">0m</div>
+  </div>
+  <div class="hud-panel" id="combo-panel">
+    <div id="combo-label">COMBO</div>
+    <div id="combo-value">x1</div>
+  </div>
+  <div class="hud-panel" id="controls-hint">
+    [A/D] MOVE &nbsp;|&nbsp; [SPACE] JUMP &nbsp;|&nbsp; [CLICK/F] SHOOT
+  </div>
+  <div class="hud-panel" id="health-bar-wrap">
+    <div id="health-label">SHIELDS</div>
+    <div id="health-bar-bg"><div id="health-bar"></div></div>
+  </div>
+</div>
+
+<div id="kill-feed"></div>
+<div id="damage-flash"></div>
+<div id="crosshair"></div>
+<div id="level-flash">⚡ WAVE UP</div>
+
+<!-- MENU -->
+<div class="screen" id="menu-screen">
+  <div class="game-title">CYBER<br>ZOMBIE<br>RUNNER 3D</div>
+  <div class="title-sub">SURVIVE THE NEON APOCALYPSE</div>
+  <div class="instructions">
+    <div><span>[A / ←]</span> Move Left</div>
+    <div><span>[D / →]</span> Move Right</div>
+    <div><span>[SPACE]</span> Jump</div>
+    <div><span>[F / Click]</span> Shoot</div>
+  </div>
+  <button class="neon-btn" onclick="startGame()">▶ START GAME</button>
+</div>
+
+<!-- GAME OVER -->
+<div class="screen hidden" id="gameover-screen">
+  <div class="game-title" style="font-size:clamp(20px,4vw,44px);margin-bottom:4px;">GAME OVER</div>
+  <div class="title-sub">YOU HAVE BEEN DEVOURED</div>
+  <div class="score-display">
+    <div class="label">FINAL SCORE</div>
+    <div class="big" id="final-score">0</div>
+    <div class="best" id="best-score-disp"></div>
+  </div>
+  <button class="neon-btn" onclick="startGame()">▶ PLAY AGAIN</button>
+  <button class="neon-btn danger" onclick="showMenu()">⏎ MENU</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════
+//  CYBER ZOMBIE RUNNER 3D  –  complete game
+// ═══════════════════════════════════════════════
+
+/* ── state ── */
+const STATE = { MENU:'menu', PLAYING:'playing', GAMEOVER:'gameover' };
+let gameState = STATE.MENU;
+let score = 0, distance = 0, health = 3, maxHealth = 3;
+let combo = 1, comboTimer = 0;
+let wave = 1, waveTimer = 0;
+let gameSpeed = 1;
+let bestScore = parseInt(localStorage.getItem('czr_best') || '0');
+
+/* ── Three.js core ── */
+const canvas = document.getElementById('gameCanvas');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020008);
+scene.fog = new THREE.FogExp2(0x020008, 0.025);
+
+const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 200);
+camera.position.set(0, 4, 10);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+resize();
+window.addEventListener('resize', resize);
+
+/* ── clock ── */
+const clock = new THREE.Clock();
+
+/* ──────────────────────────────────────────────
+   MATERIALS & COLOURS
+────────────────────────────────────────────── */
+const MAT = {
+  road:   new THREE.MeshLambertMaterial({ color: 0x0a0a14 }),
+  line:   new THREE.MeshLambertMaterial({ color: 0x00ffff, emissive: 0x003333 }),
+  player: new THREE.MeshLambertMaterial({ color: 0x00eeff, emissive: 0x002233 }),
+  playerBody: new THREE.MeshLambertMaterial({ color: 0x1133ff, emissive: 0x001133 }),
+  zombie: new THREE.MeshLambertMaterial({ color: 0x22ff44, emissive: 0x004411 }),
+  zombieFast: new THREE.MeshLambertMaterial({ color: 0xff3300, emissive: 0x330a00 }),
+  bullet: new THREE.MeshLambertMaterial({ color: 0xffff00, emissive: 0x888800 }),
+  obstacle: new THREE.MeshLambertMaterial({ color: 0x883399, emissive: 0x220044 }),
+  building: (i) => new THREE.MeshLambertMaterial({
+    color: [0x080818,0x060612,0x090916,0x07070f][i%4],
+    emissive: [0x001122,0x110022,0x002211,0x220011][i%4]
+  }),
+};
+
+/* ──────────────────────────────────────────────
+   LIGHTING
+────────────────────────────────────────────── */
+scene.add(new THREE.AmbientLight(0x111133, 1.2));
+
+const sunLight = new THREE.DirectionalLight(0x334466, 0.8);
+sunLight.position.set(10, 30, 10);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024,1024);
+scene.add(sunLight);
+
+function addPointLight(color, x, y, z, intensity=3, distance=20) {
+  const l = new THREE.PointLight(color, intensity, distance);
+  l.position.set(x,y,z);
+  scene.add(l);
+  return l;
+}
+const neonLights = [
+  addPointLight(0x00ffff,  5, 3, -20, 4, 30),
+  addPointLight(0xff00ff, -5, 3, -40, 4, 30),
+  addPointLight(0x00ff88,  8, 3, -60, 4, 30),
+  addPointLight(0xff4400, -8, 3, -80, 4, 30),
+];
+
+/* ──────────────────────────────────────────────
+   ROAD TILES
+────────────────────────────────────────────── */
+const TILE_LEN = 40;
+const TILE_W   = 12;
+const NUM_TILES = 8;
+const roadTiles = [];
+const laneMarkers = [];
+
+const roadGeo  = new THREE.BoxGeometry(TILE_W, 0.2, TILE_LEN);
+const lineGeo  = new THREE.BoxGeometry(0.12, 0.22, TILE_LEN);
+
+for (let i = 0; i < NUM_TILES; i++) {
+  const tile = new THREE.Mesh(roadGeo, MAT.road);
+  tile.receiveShadow = true;
+  tile.position.set(0, -0.1, -i * TILE_LEN);
+  scene.add(tile);
+  roadTiles.push(tile);
+
+  // lane dividers
+  for (let l = -1; l <= 1; l++) {
+    const line = new THREE.Mesh(lineGeo, MAT.line);
+    line.position.set(l * (TILE_W/3), 0.02, -i * TILE_LEN);
+    scene.add(line);
+    laneMarkers.push({ mesh: line, tileIdx: i });
+  }
+}
+
+/* ──────────────────────────────────────────────
+   BUILDINGS
+────────────────────────────────────────────── */
+const BUILDING_COLS = 8;
+const buildings = [];
+
+function makeBuildingRow(side) {
+  for (let i = 0; i < BUILDING_COLS; i++) {
+    const h = 6 + Math.random() * 20;
+    const w = 3 + Math.random() * 4;
+    const d = 3 + Math.random() * 4;
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const mat = MAT.building(Math.floor(Math.random()*4));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(
+      side * (TILE_W/2 + w/2 + 1 + Math.random()*2),
+      h/2 - 0.1,
+      -i * (TILE_LEN / BUILDING_COLS) * 1.5
+    );
+    mesh.castShadow = true;
+    scene.add(mesh);
+    buildings.push(mesh);
+
+    // neon window strips
+    if (Math.random() > 0.4) {
+      const colors = [0x00ffff,0xff00ff,0x00ff88,0xff4422];
+      const c = colors[Math.floor(Math.random()*colors.length)];
+      const stripGeo = new THREE.BoxGeometry(w*0.8, 0.15, 0.1);
+      const stripMat = new THREE.MeshLambertMaterial({ color: c, emissive: c });
+      for (let y = 1; y < h - 1; y += 1.5) {
+        if (Math.random() > 0.5) continue;
+        const strip = new THREE.Mesh(stripGeo, stripMat);
+        strip.position.set(
+          mesh.position.x,
+          y,
+          mesh.position.z + d/2 + 0.05
+        );
+        scene.add(strip);
+        buildings.push(strip);
+      }
+    }
+  }
+}
+makeBuildingRow(1);
+makeBuildingRow(-1);
+
+/* ──────────────────────────────────────────────
+   PLAYER
+────────────────────────────────────────────── */
+const LANES = [-TILE_W/3 + 0.05, 0, TILE_W/3 - 0.05];
+let playerLane = 1; // 0,1,2
+let playerX = LANES[1];
+let playerY = 0;
+let playerVY = 0;
+let isGrounded = true;
+let isJumping = false;
+let runBob = 0;
+let shootCooldown = 0;
+let muzzleFlash = null;
+let cameraShake = 0;
+
+const playerGroup = new THREE.Group();
+// legs
+const legGeo = new THREE.BoxGeometry(0.3, 0.5, 0.3);
+const legL = new THREE.Mesh(legGeo, MAT.playerBody);
+legL.position.set(-0.2, 0.25, 0);
+legL.castShadow = true;
+const legR = new THREE.Mesh(legGeo, MAT.playerBody);
+legR.position.set( 0.2, 0.25, 0);
+legR.castShadow = true;
+// body
+const bodyGeo = new THREE.BoxGeometry(0.7, 0.7, 0.4);
+const body = new THREE.Mesh(bodyGeo, MAT.playerBody);
+body.position.set(0, 0.85, 0);
+body.castShadow = true;
+// head
+const headGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
+const head = new THREE.Mesh(headGeo, MAT.player);
+head.position.set(0, 1.45, 0);
+head.castShadow = true;
+// visor
+const visorGeo = new THREE.BoxGeometry(0.35, 0.12, 0.46);
+const visorMat = new THREE.MeshLambertMaterial({ color: 0x00ffff, emissive: 0x00aaaa });
+const visor = new THREE.Mesh(visorGeo, visorMat);
+visor.position.set(0, 1.47, 0);
+// gun
+const gunGeo = new THREE.BoxGeometry(0.12, 0.12, 0.55);
+const gunMat = new THREE.MeshLambertMaterial({ color: 0x333344, emissive: 0x111133 });
+const gun = new THREE.Mesh(gunGeo, gunMat);
+gun.position.set(0.42, 0.85, -0.4);
+
+playerGroup.add(legL, legR, body, head, visor, gun);
+playerGroup.position.set(LANES[1], 0, 0);
+scene.add(playerGroup);
+
+/* ──────────────────────────────────────────────
+   BULLETS
+────────────────────────────────────────────── */
+const bullets = [];
+const bulletGeo = new THREE.SphereGeometry(0.1, 6, 6);
+
+function shoot() {
+  if (shootCooldown > 0 || gameState !== STATE.PLAYING) return;
+  shootCooldown = 0.18;
+  cameraShake = 0.08;
+
+  const b = new THREE.Mesh(bulletGeo, MAT.bullet);
+  b.position.set(playerGroup.position.x + 0.4, playerY + 0.9, -0.6);
+  b.userData = { speed: 35, life: 1.4 };
+  scene.add(b);
+  bullets.push(b);
+
+  // muzzle flash
+  showMuzzleFlash(b.position);
+  playSound('shoot');
+}
+
+function showMuzzleFlash(pos) {
+  if (muzzleFlash) { scene.remove(muzzleFlash); muzzleFlash = null; }
+  const geo = new THREE.SphereGeometry(0.18, 6, 6);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffff88 });
+  muzzleFlash = new THREE.Mesh(geo, mat);
+  muzzleFlash.position.copy(pos);
+  muzzleFlash.position.z -= 0.2;
+  scene.add(muzzleFlash);
+  setTimeout(() => { if(muzzleFlash){ scene.remove(muzzleFlash); muzzleFlash=null; }}, 60);
+}
+
+/* ──────────────────────────────────────────────
+   ZOMBIES
+────────────────────────────────────────────── */
+const zombies = [];
+let zombieSpawnTimer = 0;
+
+const zHeadGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+const zBodyGeo = new THREE.BoxGeometry(0.65, 0.65, 0.4);
+const zLegGeo  = new THREE.BoxGeometry(0.28, 0.55, 0.28);
+
+function spawnZombie() {
+  const fast = Math.random() < 0.15 + wave * 0.03;
+  const mat  = fast ? MAT.zombieFast : MAT.zombie;
+
+  const zg = new THREE.Group();
+  const zLeg1 = new THREE.Mesh(zLegGeo, mat);
+  zLeg1.position.set(-0.18, 0.27, 0);
+  const zLeg2 = new THREE.Mesh(zLegGeo, mat);
+  zLeg2.position.set( 0.18, 0.27, 0);
+  const zBody = new THREE.Mesh(zBodyGeo, mat);
+  zBody.position.set(0, 0.87, 0);
+  const zHead = new THREE.Mesh(zHeadGeo, mat);
+  zHead.position.set(0, 1.44, 0);
+  zg.add(zLeg1, zLeg2, zBody, zHead);
+
+  const laneIdx = Math.floor(Math.random() * 3);
+  zg.position.set(LANES[laneIdx], 0, -50 - Math.random() * 30);
+
+  zg.userData = {
+    speed: (fast ? 4.5 : 2.5) * (1 + wave * 0.12),
+    fast,
+    lane: laneIdx,
+    leg1: zLeg1, leg2: zLeg2,
+    bob: Math.random() * Math.PI * 2,
+    health: fast ? 1 : 1,
+  };
+
+  scene.add(zg);
+  zombies.push(zg);
+}
+
+/* ──────────────────────────────────────────────
+   OBSTACLES
+────────────────────────────────────────────── */
+const obstacles = [];
+let obstacleSpawnTimer = 0;
+const OBS_SHAPES = [
+  { w:1.2, h:1.0, d:1.2, name:'crate' },
+  { w:3.0, h:0.6, d:0.6, name:'barrier' },
+  { w:0.6, h:1.6, d:0.6, name:'pillar' },
+];
+
+function spawnObstacle() {
+  const shape = OBS_SHAPES[Math.floor(Math.random() * OBS_SHAPES.length)];
+  const geo = new THREE.BoxGeometry(shape.w, shape.h, shape.d);
+  const obs = new THREE.Mesh(geo, MAT.obstacle);
+  obs.castShadow = true;
+
+  const laneIdx = Math.floor(Math.random() * 3);
+  obs.position.set(LANES[laneIdx], shape.h/2, -55 - Math.random() * 20);
+  obs.userData = { laneIdx, w: shape.w, h: shape.h, d: shape.d };
+  scene.add(obs);
+  obstacles.push(obs);
+}
+
+/* ──────────────────────────────────────────────
+   PARTICLES
+────────────────────────────────────────────── */
+const particles = [];
+
+function spawnParticles(pos, color, count=12) {
+  for (let i = 0; i < count; i++) {
+    const geo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+    const mat = new THREE.MeshBasicMaterial({ color });
+    const p = new THREE.Mesh(geo, mat);
+    p.position.copy(pos);
+    const vel = new THREE.Vector3(
+      (Math.random()-.5)*6,
+      Math.random()*5+2,
+      (Math.random()-.5)*6
+    );
+    p.userData = { vel, life: 0.7 + Math.random() * 0.5 };
+    scene.add(p);
+    particles.push(p);
+  }
+}
+
+/* ──────────────────────────────────────────────
+   SIMPLE WEB AUDIO
+────────────────────────────────────────────── */
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+function playSound(type) {
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    if (type === 'shoot') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(800, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(200, ctx.currentTime + 0.08);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+      osc.start(); osc.stop(ctx.currentTime + 0.1);
+    } else if (type === 'hit') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(300, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(50, ctx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+      osc.start(); osc.stop(ctx.currentTime + 0.2);
+    } else if (type === 'damage') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(120, ctx.currentTime);
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+      osc.start(); osc.stop(ctx.currentTime + 0.3);
+    } else if (type === 'gameover') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(220, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(60, ctx.currentTime + 1.2);
+      gain.gain.setValueAtTime(0.25, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
+      osc.start(); osc.stop(ctx.currentTime + 1.2);
+    }
+  } catch(e) {}
+}
+
+/* ──────────────────────────────────────────────
+   INPUT
+────────────────────────────────────────────── */
+const keys = {};
+let mouseDown = false;
+let laneChangeDir = 0; // -1, 0, 1
+let laneChangeCooldown = 0;
+let targetLane = 1;
+
+window.addEventListener('keydown', e => {
+  if (keys[e.code]) return;
+  keys[e.code] = true;
+  if (gameState !== STATE.PLAYING) return;
+  if ((e.code==='ArrowLeft'  || e.code==='KeyA') && targetLane > 0) { targetLane--; }
+  if ((e.code==='ArrowRight' || e.code==='KeyD') && targetLane < 2) { targetLane++; }
+  if (e.code==='Space' && isGrounded) jump();
+  if (e.code==='KeyF') shoot();
+  e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('mousedown', () => { mouseDown = true; if(gameState===STATE.PLAYING) shoot(); });
+window.addEventListener('mouseup',   () => { mouseDown = false; });
+
+function jump() {
+  isGrounded = false;
+  isJumping = true;
+  playerVY = 8;
+  playSound('hit');
+}
+
+/* ──────────────────────────────────────────────
+   COLLISION HELPERS
+────────────────────────────────────────────── */
+function dist2D(a, b) {
+  return Math.sqrt((a.x-b.x)**2 + (a.z-b.z)**2);
+}
+function boxOverlap(ax, az, aw, ad, bx, bz, bw, bd) {
+  return Math.abs(ax-bx) < (aw+bw)/2 && Math.abs(az-bz) < (ad+bd)/2;
+}
+
+/* ──────────────────────────────────────────────
+   KILL FEED
+────────────────────────────────────────────── */
+const killFeed = document.getElementById('kill-feed');
+function addKillMsg(txt) {
+  const el = document.createElement('div');
+  el.className = 'kill-msg';
+  el.textContent = txt;
+  killFeed.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 500); }, 1500);
+}
+
+/* ──────────────────────────────────────────────
+   HUD UPDATER
+────────────────────────────────────────────── */
+const scoreEl   = document.getElementById('score-value');
+const distEl    = document.getElementById('dist-value');
+const comboEl   = document.getElementById('combo-value');
+const comboPanel= document.getElementById('combo-panel');
+const healthBar = document.getElementById('health-bar');
+const hud       = document.getElementById('hud');
+const crosshair = document.getElementById('crosshair');
+const damageFlash = document.getElementById('damage-flash');
+const levelFlash  = document.getElementById('level-flash');
+
+function updateHUD() {
+  scoreEl.textContent = score;
+  distEl.textContent  = Math.floor(distance) + 'm';
+  if (combo > 1) {
+    comboPanel.style.display = 'block';
+    comboEl.textContent = 'x' + combo;
+  } else {
+    comboPanel.style.display = 'none';
+  }
+  healthBar.style.width = (health / maxHealth * 100) + '%';
+  healthBar.style.background = health <= 1
+    ? 'linear-gradient(90deg,#f00,#f66)'
+    : 'linear-gradient(90deg,#f00,#f44)';
+}
+
+function flashDamage() {
+  damageFlash.style.opacity = '1';
+  setTimeout(() => { damageFlash.style.opacity = '0'; }, 150);
+}
+
+function showLevelUp() {
+  levelFlash.style.opacity = '1';
+  setTimeout(() => { levelFlash.style.opacity = '0'; }, 1200);
+}
+
+/* ──────────────────────────────────────────────
+   GAME STATE MANAGEMENT
+────────────────────────────────────────────── */
+function showMenu() {
+  gameState = STATE.MENU;
+  document.getElementById('menu-screen').classList.remove('hidden');
+  document.getElementById('gameover-screen').classList.add('hidden');
+  hud.style.display = 'none';
+  crosshair.style.display = 'none';
+}
+
+function startGame() {
+  document.getElementById('menu-screen').classList.add('hidden');
+  document.getElementById('gameover-screen').classList.add('hidden');
+  hud.style.display = 'block';
+  crosshair.style.display = 'block';
+
+  // reset state
+  score = 0; distance = 0; health = maxHealth;
+  combo = 1; comboTimer = 0;
+  wave = 1; waveTimer = 0;
+  gameSpeed = 1;
+  shootCooldown = 0;
+  cameraShake = 0;
+  targetLane = 1; playerLane = 1;
+  playerX = LANES[1];
+  playerY = 0; playerVY = 0;
+  isGrounded = true;
+  runBob = 0;
+
+  // clear arrays
+  [...zombies,...bullets,...obstacles,...particles].forEach(o => scene.remove(o));
+  zombies.length = bullets.length = obstacles.length = particles.length = 0;
+
+  zombieSpawnTimer = 0;
+  obstacleSpawnTimer = 0;
+
+  // reset road
+  for (let i=0; i<NUM_TILES; i++) {
+    roadTiles[i].position.z = -i * TILE_LEN;
+  }
+
+  playerGroup.position.set(LANES[1], 0, 0);
+  camera.position.set(0, 4, 10);
+
+  gameState = STATE.PLAYING;
+  updateHUD();
+}
+
+function gameOver() {
+  gameState = STATE.GAMEOVER;
+  playSound('gameover');
+  if (score > bestScore) {
+    bestScore = score;
+    localStorage.setItem('czr_best', bestScore);
+  }
+  document.getElementById('final-score').textContent = score;
+  document.getElementById('best-score-disp').textContent = 'BEST: ' + bestScore;
+  document.getElementById('gameover-screen').classList.remove('hidden');
+  hud.style.display = 'none';
+  crosshair.style.display = 'none';
+}
+
+function takeDamage() {
+  health--;
+  flashDamage();
+  playSound('damage');
+  cameraShake = 0.3;
+  if (health <= 0) gameOver();
+  updateHUD();
+}
+
+/* ──────────────────────────────────────────────
+   CAMERA TARGET
+────────────────────────────────────────────── */
+const camTarget = new THREE.Vector3();
+const camOffset = new THREE.Vector3(0, 5, 11);
+
+/* ──────────────────────────────────────────────
+   MAIN LOOP
+────────────────────────────────────────────── */
+let lastShootHeld = 0;
+
+function update(dt) {
+  if (gameState !== STATE.PLAYING) return;
+
+  // speed ramp
+  gameSpeed = 1 + distance * 0.003;
+  const speed = 10 * gameSpeed;
+
+  // wave system
+  waveTimer += dt;
+  if (waveTimer > 30) {
+    waveTimer = 0;
+    wave++;
+    showLevelUp();
+  }
+
+  // distance & score
+  distance += speed * dt;
+  score = Math.floor(distance / 3);
+
+  // combo decay
+  comboTimer -= dt;
+  if (comboTimer <= 0 && combo > 1) { combo = 1; }
+
+  // auto-fire if mouse held
+  if (mouseDown) {
+    lastShootHeld += dt;
+    if (lastShootHeld > 0.18) { shoot(); lastShootHeld = 0; }
+  }
+
+  // cooldowns
+  shootCooldown = Math.max(0, shootCooldown - dt);
+  laneChangeCooldown = Math.max(0, laneChangeCooldown - dt);
+  cameraShake = Math.max(0, cameraShake - dt * 3);
+
+  /* ── player lane movement ── */
+  playerX += (LANES[targetLane] - playerX) * Math.min(1, dt * 12);
+  playerGroup.position.x = playerX;
+
+  // tilt on lane change
+  const tilt = (LANES[targetLane] - playerX) * 0.3;
+  playerGroup.rotation.z = -tilt;
+
+  /* ── jump ── */
+  if (!isGrounded) {
+    playerVY -= 20 * dt;
+    playerY  += playerVY * dt;
+    if (playerY <= 0) {
+      playerY = 0;
+      playerVY = 0;
+      isGrounded = true;
+      isJumping = false;
+    }
+  }
+  playerGroup.position.y = playerY;
+
+  /* ── run animation ── */
+  runBob += dt * 10;
+  const bob = Math.sin(runBob) * 0.08;
+  legL.rotation.x =  Math.sin(runBob) * 0.6;
+  legR.rotation.x = -Math.sin(runBob) * 0.6;
+  body.position.y = 0.85 + bob;
+  head.position.y = 1.45 + bob;
+  visor.position.y= 1.47 + bob;
+
+  /* ── scroll road tiles ── */
+  for (const tile of roadTiles) {
+    tile.position.z += speed * dt;
+    if (tile.position.z > TILE_LEN) {
+      tile.position.z -= NUM_TILES * TILE_LEN;
+    }
+  }
+  for (const lm of laneMarkers) {
+    lm.mesh.position.z = roadTiles[lm.tileIdx].position.z;
+  }
+
+  /* ── neon lights drift ── */
+  for (let i = 0; i < neonLights.length; i++) {
+    neonLights[i].position.z += speed * dt;
+    if (neonLights[i].position.z > 20) neonLights[i].position.z -= 120;
+  }
+
+  /* ── scroll buildings ── */
+  for (const b of buildings) {
+    b.position.z += speed * dt;
+    if (b.position.z > 15) {
+      b.position.z -= BUILDING_COLS * (TILE_LEN / BUILDING_COLS) * 1.5;
+    }
+  }
+
+  /* ── spawn zombies ── */
+  zombieSpawnTimer -= dt;
+  if (zombieSpawnTimer <= 0) {
+    const baseInterval = Math.max(0.8, 2.5 - wave * 0.1);
+    zombieSpawnTimer = baseInterval + Math.random() * 0.8;
+    const count = Math.min(3, 1 + Math.floor(wave / 4));
+    for (let k = 0; k < count; k++) spawnZombie();
+  }
+
+  /* ── spawn obstacles ── */
+  obstacleSpawnTimer -= dt;
+  if (obstacleSpawnTimer <= 0) {
+    obstacleSpawnTimer = 3.5 - Math.min(2, wave * 0.08) + Math.random() * 2;
+    if (Math.random() < 0.6 + wave * 0.03) spawnObstacle();
+  }
+
+  /* ── update bullets ── */
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.position.z -= b.userData.speed * dt;
+    b.userData.life -= dt;
+
+    if (b.userData.life <= 0 || b.position.z < -80) {
+      scene.remove(b);
+      bullets.splice(i, 1);
+      continue;
+    }
+
+    // bullet vs zombie collision
+    let hit = false;
+    for (let j = zombies.length - 1; j >= 0; j--) {
+      const z = zombies[j];
+      if (Math.abs(b.position.x - z.position.x) < 0.8 &&
+          Math.abs(b.position.z - z.position.z) < 0.8 &&
+          b.position.y < 2) {
+        // destroy zombie
+        spawnParticles(z.position, z.userData.fast ? 0xff4400 : 0x00ff44);
+        scene.remove(z);
+        zombies.splice(j, 1);
+
+        // score
+        const pts = (z.userData.fast ? 150 : 50) * combo;
+        score += pts;
+        combo = Math.min(combo + 1, 10);
+        comboTimer = 3;
+        addKillMsg(z.userData.fast ? `⚡ FAST +${pts}` : `☠ +${pts}`);
+        playSound('hit');
+
+        hit = true;
+        scene.remove(b);
+        bullets.splice(i, 1);
+        break;
+      }
+    }
+  }
+
+  /* ── update zombies ── */
+  for (let i = zombies.length - 1; i >= 0; i--) {
+    const z = zombies[i];
+    z.position.z += z.userData.speed * gameSpeed * dt;
+
+    // zombie walk bob
+    z.userData.bob += dt * 8;
+    z.userData.leg1.rotation.x =  Math.sin(z.userData.bob) * 0.5;
+    z.userData.leg2.rotation.x = -Math.sin(z.userData.bob) * 0.5;
+
+    // drift toward player lane
+    const tx = LANES[targetLane];
+    z.position.x += (tx - z.position.x) * dt * 0.8;
+
+    // remove if too far back
+    if (z.position.z > 12) {
+      scene.remove(z);
+      zombies.splice(i, 1);
+      continue;
+    }
+
+    // collision with player
+    if (Math.abs(z.position.x - playerGroup.position.x) < 0.7 &&
+        Math.abs(z.position.z) < 1.2 &&
+        playerY < 1.2) {
+      scene.remove(z);
+      zombies.splice(i, 1);
+      takeDamage();
+    }
+  }
+
+  /* ── update obstacles ── */
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.position.z += speed * dt;
+
+    if (o.position.z > 12) {
+      scene.remove(o);
+      obstacles.splice(i, 1);
+      continue;
+    }
+
+    // collision
+    if (Math.abs(o.position.x - playerGroup.position.x) < (o.userData.w/2 + 0.4) &&
+        Math.abs(o.position.z) < (o.userData.d/2 + 0.4) &&
+        playerY < o.userData.h) {
+      scene.remove(o);
+      obstacles.splice(i, 1);
+      takeDamage();
+    }
+  }
+
+  /* ── update particles ── */
+  const GRAVITY = -12;
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.userData.vel.y += GRAVITY * dt;
+    p.position.addScaledVector(p.userData.vel, dt);
+    p.userData.life -= dt;
+    p.scale.setScalar(p.userData.life);
+    if (p.userData.life <= 0 || p.position.y < -1) {
+      scene.remove(p);
+      particles.splice(i, 1);
+    }
+  }
+
+  /* ── camera follow ── */
+  camTarget.set(playerX, playerY + 2.5, 1);
+  const idealPos = new THREE.Vector3(
+    playerX * 0.4,
+    playerY + camOffset.y,
+    camOffset.z
+  );
+  // camera shake
+  if (cameraShake > 0) {
+    idealPos.x += (Math.random() - 0.5) * cameraShake * 0.6;
+    idealPos.y += (Math.random() - 0.5) * cameraShake * 0.4;
+  }
+  camera.position.lerp(idealPos, Math.min(1, dt * 8));
+  camera.lookAt(camTarget);
+
+  updateHUD();
+}
+
+/* ──────────────────────────────────────────────
+   RENDER LOOP
+────────────────────────────────────────────── */
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  update(dt);
+  renderer.render(scene, camera);
+}
+
+// Init
+showMenu();
+animate();
+</script>
+</body>
+</html>
